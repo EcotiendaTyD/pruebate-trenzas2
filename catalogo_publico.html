@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Catálogo Público de Trenzas</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3e5f5;
+        }
+        .container {
+            max-width: 600px;
+            margin: 2rem auto;
+            padding: 2rem;
+            background-color: #fff;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .color-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.75rem;
+            background-color: #f7f3f9;
+            border-radius: 8px;
+            margin-bottom: 0.5rem;
+        }
+    </style>
+</head>
+<body class="p-4">
+    <div class="container">
+        <h1 class="text-3xl font-bold text-purple-800 text-center mb-6">Mis Colores Guardados Públicamente</h1>
+        <div id="color-list" class="flex flex-col">
+            <p class="text-gray-500 text-center">Cargando colores...</p>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        
+        let db, auth;
+        let isAuthReady = false;
+        let userId = null;
+
+        window.onload = function() {
+            if (Object.keys(firebaseConfig).length > 0) {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                setLogLevel('debug');
+                onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        isAuthReady = true;
+                        setupFirebaseListener();
+                    } else {
+                        try {
+                            if (initialAuthToken) {
+                                await signInWithCustomToken(auth, initialAuthToken);
+                            } else {
+                                await signInAnonymously(auth);
+                            }
+                        } catch (error) {
+                            console.error("Firebase auth error:", error);
+                        }
+                    }
+                });
+            } else {
+                const list = document.getElementById('color-list');
+                list.innerHTML = `<p class="text-center text-red-500">Firebase no está configurado. No se pueden cargar los colores.</p>`;
+            }
+        };
+
+        function setupFirebaseListener() {
+            if (!isAuthReady) return;
+            // Public path for public data
+            const collectionPath = `/artifacts/${appId}/public/data/colors`;
+            const q = collection(db, collectionPath);
+            onSnapshot(q, (querySnapshot) => {
+                const list = document.getElementById('color-list');
+                list.innerHTML = '';
+                if (querySnapshot.empty) {
+                    list.innerHTML = `<p class="text-gray-500 text-center">No hay colores en tu catálogo.</p>`;
+                } else {
+                    querySnapshot.forEach((doc) => {
+                        const color = doc.data();
+                        const item = document.createElement('div');
+                        item.classList.add('color-item');
+                        item.innerHTML = `
+                            <div class="flex items-center gap-2">
+                                <span style="background-color: ${color.code}; width: 20px; height: 20px; border-radius: 4px; border: 1px solid #ccc;"></span>
+                                <span>${color.name}</span>
+                            </div>
+                            <span class="text-sm text-gray-400">${color.code}</span>
+                        `;
+                        list.appendChild(item);
+                    });
+                }
+            });
+        }
+    </script>
+</body>
+</html>
